@@ -137,6 +137,10 @@ function matrix(){
     ${p.cells.map(c=>{const s=p.scope.find(s=>s.id===c.scope);return `<tr><td>${esc(s?.title)}</td><td>${esc(s?.objective)}</td><td>${esc(c.level)} / ${esc(types[c.type])}</td><td>${c.count} / ${score(c.points)}</td></tr>`}).join("")}</tbody></table></div></details>`);
 }
 function cellLabel(c,i){const s=current().scope.find(s=>s.id===c.scope);return `Ô ${i+1} · ${s?.title||"Chưa gắn phạm vi"} · ${c.level} · ${types[c.type]}`;}
+function picture(q){
+  if(!q.figure||!q.figure.data)return "";
+  return `<p class="question-figure"><img src="data:image/png;base64,${esc(q.figure.data)}" alt="${esc(q.figure.alt||"Hình minh họa câu hỏi")}"></p>`;
+}
 function questions(){
   const p=current(),cs=[["","— Chọn ô —"],...p.cells.map((c,i)=>[c.id,cellLabel(c,i)])];
   return heading("04 · Câu hỏi","Soạn đề và đáp án","Soạn câu theo ô, gắn đoạn nguồn đã duyệt, rồi xác nhận nội dung và đáp án. Đề học sinh không hiện ghi chú nội bộ.")+
@@ -150,6 +154,14 @@ function questions(){
   ${btn("Gỡ câu","remove-q","danger",`data-i="${i}"`)}</div></div>
   ${q.suggested?`<div class="callout warn">Câu AI đề xuất, cần duyệt. Bằng chứng đề xuất: ${esc(q.evidence)}</div>`:""}
   ${area("Đề bài / lời dẫn",`questions.${i}.stem`)}
+  <details class="stack" ${q.figure?"open":""}><summary>Hình minh họa PNG</summary>
+    ${picture(q)}
+    ${q.figure?field("Mô tả hình",`questions.${i}.figure.alt`,{max:180}):""}
+    <label class="field">Chọn ảnh PNG (tối đa 450 KB)<input id="question-figure-${i}" type="file" accept="image/png,.png"></label>
+    <div class="actions">${btn(q.figure?"Thay hình":"Gắn hình","figure-add","",`data-i="${i}"`)}
+    ${q.figure?btn("Gỡ hình","figure-remove","danger",`data-i="${i}"`):""}</div>
+    <small>Hình xuất trong đề Word; đừng ghi đáp án trong mô tả hình.</small>
+  </details>
   <details class="stack" ${q.passage?"open":""}><summary>Ngữ liệu (không bắt buộc)</summary>
    ${area("Đoạn đọc / ngữ liệu",`questions.${i}.passage`)}
    ${select("Dòng SGK dùng cho ngữ liệu cũ",`questions.${i}.passage_ref`,relevantRefs(q.units[0].cell,true))}
@@ -176,7 +188,7 @@ function review(){
  <div class="table-wrap"><table><thead><tr><th>Ô</th><th>Số lượng thực tế / cần</th><th>Điểm thực tế / cần</th></tr></thead>
  <tbody>${p.cells.map((c,i)=>`<tr><td>${esc(cellLabel(c,i))}</td><td>${r.actual[c.id]?.count??"—"} / ${c.count}</td><td>${score(r.actual[c.id]?.points)} / ${score(c.points)}</td></tr>`).join("")}</tbody></table></div>`)+
  panel(`<h2>Xem trước đề và đáp án</h2>${p.questions.length?p.questions.map((q,i)=>`<details><summary>Câu ${i+1} · ${esc(q.stem?.slice(0,90)||"Chưa có lời dẫn")}</summary>
- <p>${esc(q.passage||"")}</p>${q.units.map(u=>`<p>${esc(u.text)} ${esc(u.options?.join(" · "))}</p><p><b>Đáp án:</b> ${esc(u.answer)} · ${score(u.points)} điểm</p>`).join("")}</details>`).join(""):empty("Chưa có câu để xem trước.")}
+ <p>${esc(q.passage||"")}</p>${picture(q)}${q.units.map(u=>`<p>${esc(u.text)} ${esc(u.options?.join(" · "))}</p><p><b>Đáp án:</b> ${esc(u.answer)} · ${score(u.points)} điểm</p>`).join("")}</details>`).join(""):empty("Chưa có câu để xem trước.")}
  ${btn("Xem trước đặc tả và ma trận","nav","",'data-key="matrix"')}`)+
  panel(`<h2>Tải Word</h2><p><small>Bản nháp có nhãn. Bản chính thức chỉ có sau khi duyệt.</small></p>
  <div class="actions">${links.map(([k,l])=>download(l+" (nháp)",base()+"/export/draft/"+k)).join("")}</div>
@@ -296,6 +308,21 @@ async function action(name,b){
     case "remove-unit":p.questions[i].units.splice(j,1);p.questions[i].reviewed=false;unapprove();mark();return render();
     case "remove-q":p.questions.splice(i,1);unapprove();mark();return render();
     case "move-q":{const k=i+Number(b.dataset.dir);[p.questions[i],p.questions[k]]=[p.questions[k],p.questions[i]];unapprove();mark();return render();}
+    case "figure-add":{
+      const f=$(`#question-figure-${i}`)?.files[0];
+      if(!f||!f.name.toLowerCase().endsWith(".png")||f.size>450000)throw new Error("Chọn ảnh PNG không quá 450 KB.");
+      const bytes=new Uint8Array(await f.arrayBuffer());
+      if(bytes.length<45||[137,80,78,71,13,10,26,10].some((n,j)=>bytes[j]!==n))throw new Error("Tệp không phải ảnh PNG hợp lệ.");
+      const dims=new DataView(bytes.buffer);
+      if([dims.getUint32(16),dims.getUint32(20)].some(n=>n<1||n>2600))throw new Error("Ảnh không được vượt 2.600 pixel mỗi chiều.");
+      let data="";
+      for(let n=0;n<bytes.length;n+=16384)data+=String.fromCharCode(...bytes.subarray(n,n+16384));
+      const q=p.questions[i],before=q.figure,oldReviewed=q.reviewed,oldApproval=p.approval;
+      q.figure={data:btoa(data),alt:before?.alt||""};q.reviewed=false;unapprove();mark();
+      try{await save();}catch(err){q.figure=before;q.reviewed=oldReviewed;p.approval=oldApproval;throw err;}
+      render();return toast("Đã gắn hình. Hãy duyệt lại câu hỏi.");
+    }
+    case "figure-remove":p.questions[i].figure=null;p.questions[i].reviewed=false;unapprove();mark();return render();
     case "review-q":{
       if(p.questions[i].units.some(u=>!u.ref||!u.answer.trim()))throw new Error("Gắn nguồn và nhập đáp án cho các ý trước khi xác nhận.");
       // Save content first; the server only accepts review for unchanged content.

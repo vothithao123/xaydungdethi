@@ -11,12 +11,12 @@ Mở http://127.0.0.1:8080, chọn **Tạo bộ minh họa** để thử. Dữ l
 1. **Tài liệu:** dán nội dung hoặc tải TXT/MD/CSV UTF‑8, DOCX, PDF, PNG, JPG. Gắn loại Phạm vi, YCCĐ, SGK/ngữ liệu, hoặc Mẫu trường.
 2. **Phạm vi:** trích các dòng từ tài liệu Phạm vi/YCCĐ, ghép các đoạn nguồn, giữ/bỏ từng mục rồi chốt. Chỉ có SGK thì nhập YCCĐ và căn cứ thủ công. Nhấn Lưu nháp nếu còn làm dở.
 3. **Ma trận:** nhập mức độ theo mẫu đang dùng, thang điểm, cách đếm câu hoặc ý. Chia số lượng và điểm theo từng ô. Xem đặc tả cùng nguồn.
-4. **Câu hỏi:** soạn tay, lấy từ kho câu đã xác nhận hoặc dùng gợi ý AI nếu đã bật. Ghép ô, nguồn và đáp án; giáo viên xác nhận từng câu. Soát phần loại trừ bằng mắt (không có bộ phán đoán ngữ nghĩa tự động cho câu soạn tay).
+4. **Câu hỏi:** soạn tay, lấy từ kho câu đã xác nhận hoặc dùng gợi ý AI nếu đã bật. Ghép ô, nguồn và đáp án; có thể gắn một ảnh PNG minh họa cho mỗi câu. Giáo viên xác nhận từng câu. Soát phần loại trừ bằng mắt (không có bộ phán đoán ngữ nghĩa tự động cho câu soạn tay).
 5. **Kiểm tra và xuất:** các lỗi số câu, điểm, nguồn, dạng câu hoặc duyệt chưa xong chặn bản chính thức. Xuất ma trận, đặc tả, đề học sinh và đáp án dạng DOCX riêng hoặc ZIP gộp. Sửa sau duyệt sẽ gỡ quyền xuất bản làm việc, không xóa bản cũ.
 
 ## Tệp, OCR và định dạng
 - TXT và DOCX trích văn bản. PDF dùng Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`); ảnh và PDF quét dùng Tesseract với dữ liệu tiếng Việt (`vie`). Trên Debian/Ubuntu: `apt-get install poppler-utils tesseract-ocr tesseract-ocr-vie`. Tệp > 8 MB, PDF > 20 trang hoặc > 4 trang cần OCR bị từ chối để giữ thời gian xử lý. Mỗi PDF quét được nhận dạng từng trang; đối chiếu lại ảnh gốc.
-- Phần trích xuất chưa khôi phục đầy đủ bảng, công thức và hình, và Word hiện xuất theo mẫu có sẵn của ứng dụng, chủ yếu văn bản. Nếu cần in đề có hình hoặc mẫu Word đặc thù, dùng bản Word để hoàn thiện và kiểm tra trước khi sử dụng.
+- Phần trích xuất chưa khôi phục đầy đủ bảng, công thức và hình, và Word hiện xuất theo mẫu có sẵn. Hình PNG gắn trực tiếp vào câu sẽ xuất kèm đề (tối đa 450 KB/ảnh, 2.600 pixel mỗi chiều và tổng 3 MB/hồ sơ). Các hình nhúng trong tài liệu nguồn không tự chuyển thành hình của câu. Kiểm tra bản in và mẫu đặc thù trước khi sử dụng.
 - Phạm vi nội dung và mức độ là cấu hình hồ sơ, không phải kết luận tự động về yêu cầu của trường hay văn bản hiện hành.
 
 ## Gợi ý câu tùy chọn

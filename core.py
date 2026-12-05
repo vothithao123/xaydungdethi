@@ -1,4 +1,8 @@
 """Document extraction, assessment validation and Word output."""
+import base64
+import binascii
+import struct
+import zlib
 import hashlib
 import html
 import io
@@ -16,6 +20,47 @@ from xml.etree import ElementTree as ET
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 TYPES = {"mcq": "Trắc nghiệm", "essay": "Tự luận"}
 KINDS = {"scope": "Phạm vi", "objective": "Yêu cầu cần đạt", "book": "SGK / Ngữ liệu", "template": "Mẫu trường"}
+
+MAX_FIGURE = 450_000
+MAX_FIGURE_TOTAL = 3_000_000
+PNG_HEADER = b"\x89PNG\r\n\x1a\n"
+REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+def read_figure(f):
+    if not isinstance(f, dict):
+        raise ValueError("Hình minh họa không hợp lệ.")
+    src,alt=f.get("data"),f.get("alt","")
+    if not isinstance(src,str) or len(src)>600_000 or not isinstance(alt,str) or len(alt)>180:
+        raise ValueError("Ảnh hoặc mô tả vượt giới hạn.")
+    try:
+        png=base64.b64decode(src,validate=True)
+    except (binascii.Error,ValueError) as ex:
+        raise ValueError("Dữ liệu ảnh không hợp lệ.") from ex
+    if not png.startswith(PNG_HEADER) or len(png)>MAX_FIGURE:
+        raise ValueError("Hãy dùng ảnh PNG dưới 450 KB.")
+    index=8
+    have_data=False
+    size=None
+    while index+12<=len(png):
+        count=int.from_bytes(png[index:index+4],"big")
+        kind=png[index+4:index+8]
+        cap=index+12+count
+        if cap>len(png) or zlib.crc32(png[index+4:cap-4])!=int.from_bytes(png[cap-4:cap],"big"):
+            break
+        if index==8:
+            if kind!=b"IHDR" or count!=13:
+                break
+            size=struct.unpack_from(">II",png,index+8)
+            if any(not 1<=n<=2600 for n in size):
+                raise ValueError("Chiều ảnh không được vượt 2.600 pixel.")
+        elif kind==b"IDAT" and count:
+            have_data=True
+        elif kind==b"IEND":
+            if count==0 and size and have_data and cap==len(png):
+                return png,*size,alt
+            break
+        index=cap
+    raise ValueError("Ảnh PNG không đọc được. Hãy lưu lại ảnh rồi thử lại.")
 
 def uid():
     return uuid.uuid4().hex
@@ -146,7 +191,12 @@ def stop_invalid(p):
     for c in p["cells"]:
         if any(type(c.get(k)) is not int or not 1<=c[k]<=100000 for k in ("count","points")) or not isinstance(c.get("scope"),str) or not isinstance(c.get("level"),str) or c.get("type") not in TYPES:
             raise ValueError("Ô ma trận cần số lượng và điểm dương.")
+    total_figures=0
     for q in p["questions"]:
+        if q.get("figure") is not None:
+            total_figures+=len(read_figure(q["figure"])[0])
+            if total_figures>MAX_FIGURE_TOTAL:
+                raise ValueError("Tổng dung lượng hình trong hồ sơ không được vượt 3 MB.")
         if not isinstance(q.get("units"), list) or not 1 <= len(q["units"]) <= 15 or any(not isinstance(u,dict) for u in q["units"]):
             raise ValueError("Mỗi câu cần có từ 1 đến 15 phần.")
         if any(not isinstance(q.get(k,""),str) for k in ("stem","passage")):
@@ -260,10 +310,29 @@ def check(p):
 def word(p, kind, draft=False):
     def esc(t):
         return html.escape("".join(c for c in str(t) if c in "\t\n\r" or ord(c)>=32),quote=False)
-    def para(value,bold=False):
+    def para(value,bold=False,follow=False):
         lines=str(value).split("\n")
         parts="<w:br/>".join(f'<w:t xml:space="preserve">{esc(s)}</w:t>' for s in lines)
-        return '<w:p><w:r>'+("<w:rPr><w:b/></w:rPr>" if bold else "")+parts+"</w:r></w:p>"
+        return '<w:p>'+('<w:pPr><w:keepNext/></w:pPr>' if follow else '')+'<w:r>'+("<w:rPr><w:b/></w:rPr>" if bold else "")+parts+"</w:r></w:p>"
+    pictures=[]
+    def picture(f):
+        png,wide,high,alt=read_figure(f)
+        n=len(pictures)+1
+        pictures.append(png)
+        factor=min(5520000/wide,1920000/high,6350)
+        x,y=int(wide*factor),int(high*factor)
+        label=html.escape("".join(c for c in alt if c in "\t\n\r" or ord(c)>=32),quote=True)
+        return (f'<w:p><w:pPr><w:jc w:val="center"/><w:keepNext/></w:pPr><w:r><w:drawing>'
+            f'<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+            f'<wp:extent cx="{x}" cy="{y}"/><wp:docPr id="{n}" name="Figure {n}" descr="{label}"/>'
+            f'<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            f'<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            f'<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            f'<pic:nvPicPr><pic:cNvPr id="{n}" name="figure-{n}.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip xmlns:r="{REL}" r:embed="rIdImage{n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{x}" cy="{y}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+            f'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
     def table(rows):
         paras=[]
         for i,row in enumerate(rows):
@@ -300,7 +369,9 @@ def word(p, kind, draft=False):
             if kind=="exam" and q.get("passage"):
                 body.append(para(q["passage"]))
             body.append(para(f"Câu {n} ({point(sum(u['points'] for u in q['units']))} điểm)" +
-                             (f': {q.get("stem","")}' if kind=="exam" else ""),True))
+                             (f': {q.get("stem","")}' if kind=="exam" else ""),True,kind=="exam"))
+            if kind=="exam" and q.get("figure") is not None:
+                body.append(picture(q["figure"]))
             for j,u in enumerate(q["units"]):
                 label=f"{chr(97+j)}) " if len(q["units"])>1 and j<26 else ""
                 if kind=="exam":
@@ -320,7 +391,12 @@ def word(p, kind, draft=False):
         '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:left="1134" w:bottom="1134" w:right="1134"/></w:sectPr></w:body></w:document>')
     buffer=io.BytesIO()
     with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml",'''<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>''')
+        z.writestr("[Content_Types].xml",'''<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>''')
         z.writestr("_rels/.rels",'''<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>''')
         z.writestr("word/document.xml",doc.encode())
+        if pictures:
+            rels=''.join(f'<Relationship Id="rIdImage{n}" Type="{REL}/image" Target="media/figure-{n}.png"/>' for n in range(1,len(pictures)+1))
+            z.writestr("word/_rels/document.xml.rels",'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels+'</Relationships>')
+            for n,png in enumerate(pictures,1):
+                z.writestr(f"word/media/figure-{n}.png",png)
     return buffer.getvalue()

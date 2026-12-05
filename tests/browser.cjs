@@ -57,10 +57,19 @@ async function test(){
   await page.getByLabel("Phương án (mỗi phương án một dòng, không cần A/B/C)").fill("Tưới cây\nĐọc sách");
   await page.getByLabel("Chữ cái đáp án").fill("A");
   await page.getByLabel("Nguồn đối chiếu câu/ý").selectOption(book);
+  await page.getByText("Hình minh họa PNG",{exact:true}).click();
+  await page.getByLabel("Chọn ảnh PNG (tối đa 450 KB)").setInputFiles({name:"example.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC","base64")});
+  await click(page,"Gắn hình");
+  await page.getByRole("img",{name:"Hình minh họa câu hỏi"}).waitFor();
+  await page.getByLabel("Mô tả hình").fill("Hình minh họa kiểm thử");
+  await page.getByRole("img",{name:"Hình minh họa câu hỏi"}).waitFor();
+
   await click(page,"Xác nhận câu và đáp án");
   await page.getByText("Đã xác nhận",{exact:true}).waitFor();
   await click(page,"Sang kiểm tra");
   await page.getByText("Không còn lỗi chặn.",{exact:false}).waitFor();
+  await page.getByText("Câu 1 · Sau giờ học Mai làm gì?",{exact:true}).click();
+  await page.getByRole("img",{name:"Hình minh họa kiểm thử"}).waitFor();
   await click(page,"Duyệt bộ đề");
   const dl=page.waitForEvent("download");
   await page.getByRole("link",{name:"Tải cả bộ ZIP chính thức",exact:true}).click();
