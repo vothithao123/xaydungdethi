@@ -1,6 +1,6 @@
 # Xưởng ra đề tiểu học
 
-Web tiếng Việt chạy trên Python 3.11+, trình duyệt và SQLite. Không cần cài thư viện Python để chạy phần lõi. Có thể chạy trên máy chủ nhỏ để laptop chỉ mở trình duyệt. Đây là **bản đầu cho một giáo viên**, chưa triển khai công khai và chưa áp mẫu riêng của trường.
+Web tiếng Việt chạy trên Python 3.11+, trình duyệt và SQLite. Không cần cài thư viện Python để chạy phần lõi. Có thể chạy trên máy chủ nhỏ để laptop chỉ mở trình duyệt. Đây là **bản đầu cho một giáo viên**, chưa áp mẫu riêng của trường.
 
 ## Chạy nhanh
 ```sh
@@ -22,6 +22,10 @@ Mở http://127.0.0.1:8080, chọn **Tạo bộ minh họa** để thử. Dữ l
 ## Gợi ý câu tùy chọn
 Mặc định **tắt** và app không gọi AI. Để bật, cấu hình `OPENAI_API_KEY` và `OPENAI_MODEL` phía máy chủ (chọn model tài khoản được phép dùng có Structured Outputs). Không nhập vào giao diện hoặc đặt trong Git. Tham khảo [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
 Khi bấm và xác nhận, app gửi mô tả phạm vi/YCCĐ và tối đa 8 đoạn SGK đã duyệt của đúng ô đến OpenAI. App bỏ gợi ý không có bằng chứng trích đúng nguồn; giáo viên vẫn phải soát ý nghĩa, đáp án và xác nhận. Có thể phát sinh phí API. Không bật với nguồn chưa được phép gửi. Các kiểm thử dùng phản hồi mô phỏng, không cần khóa và không gửi tài liệu thật.
+
+## Triển khai từ GitHub qua Railway
+
+Đọc [hướng dẫn Railway](docs/railway.md) để dựng từ nhánh `main`, gắn ổ dữ liệu riêng và bật triển khai tự động. GitHub Pages không chạy phần Python của ứng dụng.
 
 ## Vận hành trên máy chủ
 - Dùng `python app.py --host 127.0.0.1 --port 8080 --data /đường/dẫn/riêng` sau reverse proxy HTTPS hoặc truy cập qua đường hầm SSH. Có thể bật Basic Auth bằng `APP_USER` và `APP_PASSWORD`. Máy chủ từ chối bind ngoài loopback nếu chưa có mật khẩu tối thiểu 12 ký tự. Không đưa cổng HTTP thuần ra Internet.

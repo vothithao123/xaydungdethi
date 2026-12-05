@@ -141,6 +141,21 @@ class APITest(unittest.TestCase):
             self.assertEqual(self.req(pid+"/export/"+versions[0]["id"]+"/all")[:2],b"PK")
             self.assertEqual(self.req(pid+"/export/draft/exam")[:2],b"PK")
 
+    def test_healthcheck_reports_only_readiness_before_http_auth(self):
+        with self.service(b"Basic abc"):
+            self.assertEqual(self.req("/healthz"),{"ok":True})
+            self.req("/api/projects",code=401)
+            self.req("/",code=401)
+
+    def test_railway_refuses_ephemeral_or_unauthenticated_public_start(self):
+        data="/app/data"
+        with self.assertRaisesRegex(ValueError,"ổ tạm"):
+            app.validate_deployment("0.0.0.0",data,"strong-unique-example",{"RAILWAY_SERVICE_ID":"service"})
+        with self.assertRaisesRegex(ValueError,"APP_PASSWORD"):
+            app.validate_deployment("0.0.0.0",data,None,{"RAILWAY_SERVICE_ID":"service","RAILWAY_VOLUME_MOUNT_PATH":data})
+        app.validate_deployment("0.0.0.0",data,"strong-unique-example",{"RAILWAY_SERVICE_ID":"service","RAILWAY_VOLUME_MOUNT_PATH":data})
+        app.validate_deployment("127.0.0.1","data",None,{})
+
     def test_auth_csrf_and_original_source(self):
         import base64
         token="Basic "+base64.b64encode(b"thao:password").decode()

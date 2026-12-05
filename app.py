@@ -42,6 +42,14 @@ class Store:
     def open(self):
         return sqlite3.connect(self.db,timeout=10)
 
+    def healthy(self):
+        try:
+            with self.open() as db:
+                db.execute("SELECT 1 FROM projects LIMIT 1").fetchone()
+            return True
+        except sqlite3.Error:
+            return False
+
     def list(self):
         with self.open() as db:
             result=[]
@@ -178,6 +186,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self,method):
         try:
+            if method=="GET" and self.path=="/healthz":
+                ok=self.server.store.healthy()
+                return self.answer({"ok":ok},200 if ok else 503)
             auth=self.server.auth
             if auth is not None and not hmac.compare_digest(self.headers.get("Authorization","").encode(),auth):
                 return self.respond(401,b"Authentication required","text/plain; charset=utf-8",
@@ -332,6 +343,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(store.change(pid,d.get("rev"),update))
         raise HTTPError(404,"Không tìm thấy thao tác.")
 
+def validate_deployment(host,data,password,environ):
+    railway=bool(environ.get("RAILWAY_SERVICE_ID") or environ.get("RAILWAY_ENVIRONMENT_ID"))
+    if railway and (not environ.get("RAILWAY_VOLUME_MOUNT_PATH") or
+                    Path(environ["RAILWAY_VOLUME_MOUNT_PATH"]).resolve()!=Path(data).resolve()):
+        raise ValueError("Railway cần Volume gắn đúng APP_DATA. Không khởi động trên ổ tạm.")
+    if (railway or host not in {"127.0.0.1","localhost","::1"}) and (
+            not password or len(password)<12 or password.lower() in {"changeme123456","your-password"}):
+        raise ValueError("Khi mở web qua mạng cần APP_PASSWORD mạnh, ít nhất 12 ký tự, và proxy HTTPS.")
+
+
 def main():
     parser=argparse.ArgumentParser(description="Web ra đề tiểu học")
     parser.add_argument("--host",default=os.getenv("APP_HOST","127.0.0.1"))
@@ -341,8 +362,10 @@ def main():
     args=parser.parse_args()
     user=os.getenv("APP_USER","giaovien")
     password=os.getenv("APP_PASSWORD")
-    if args.host not in {"127.0.0.1","localhost","::1"} and (not password or len(password)<12):
-        parser.error("Khi mở ngoài localhost cần APP_PASSWORD ít nhất 12 ký tự và proxy HTTPS.")
+    try:
+        validate_deployment(args.host,args.data,password,os.environ)
+    except ValueError as e:
+        parser.error(str(e))
     with ThreadingHTTPServer((args.host,args.port),Handler) as service:
         service.store=Store(args.data)
         service.ocr_lang=os.getenv("OCR_LANG","vie")
