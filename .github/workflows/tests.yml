@@ -44,8 +44,8 @@ jobs:
             docker run -d --name "$container" -p 127.0.0.1:18081:8080 \
               -v "$volume":/app/data -e APP_USER=ci -e APP_PASSWORD="$password" \
               -e RAILWAY_SERVICE_ID=ci-test -e RAILWAY_VOLUME_MOUNT_PATH=/app/data dethi-ci
-            curl -fSs --retry 12 --retry-connrefused --retry-delay 1 "$base/healthz" \
-              | python -c 'import json,sys; assert json.load(sys.stdin)=={"ok": True}'
+            curl -fSs --retry 20 --retry-all-errors --retry-delay 1 --max-time 4 -o /tmp/dethi-ci-health.json "$base/healthz" \
+              && python -c 'import json; assert json.load(open("/tmp/dethi-ci-health.json"))=={"ok": True}'
           }
           boot
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/projects")" = 401
